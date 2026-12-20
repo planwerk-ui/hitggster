@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111111" id="mtheme">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Musikquiz" id="mtitle">
+<title>Musikquiz</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<script src="theme.js"></script>
+<script>document.write('<link rel="stylesheet" href="'+THEME.fontsUrl+'">');</script>
+<style>
+/* Alle Farben und Schriften kommen aus theme.js (THEME.vars) */
+:root{--bg:#111;--fg:#fff;--soft:#CFCFCF;--muted:#B5B5B5;--panel:#1E1E1E;--line:#333;--accent:#FFD400;--accent-fg:#111;--accent-shadow:#B89600;--fill:#FFD400;--ok:#39FF6A;--scanline:#FF2E93;--note-bg:#2A2208;--note-line:#6B5A10;--note-fg:#FFE9A0;--err-bg:#3A0E16;--err-line:#8E1F33;--err-fg:#FFC9D2;--video:#232323;--code:#222;--font-text:Inter,system-ui,sans-serif;--font-head:"Lilita One",sans-serif;--font-year:"Archivo Black",sans-serif;--head-weight:400}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:var(--font-text);-webkit-tap-highlight-color:transparent}
+body{overscroll-behavior:none}
+#deco{position:fixed;inset:0;pointer-events:none;z-index:0}
+.screen{position:relative;z-index:1;display:none;flex-direction:column;align-items:center;gap:18px;min-height:100dvh;max-width:440px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 48px) 24px calc(env(safe-area-inset-bottom) + 28px)}
+.screen.on{display:flex}
+.wm{margin:0;line-height:1;text-align:center}
+.tag{margin:0;font-size:15px;font-weight:600;color:var(--accent-text,var(--accent))}
+h1{margin:0;font-family:var(--font-head);font-weight:var(--head-weight);font-size:34px;line-height:1.1;align-self:stretch}
+.big{margin:0;font-family:var(--font-head);font-weight:var(--head-weight);font-size:40px;line-height:1;text-align:center}
+p.t{margin:0;font-size:15px;line-height:1.45;color:var(--soft);text-align:center}
+.left{text-align:left!important;align-self:stretch}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:60px;border-radius:30px;border:0;background:var(--accent);color:var(--accent-fg);font:700 18px var(--font-text);box-shadow:0 4px 0 var(--accent-shadow);cursor:pointer}
+.btn:active{transform:translateY(2px);box-shadow:0 2px 0 var(--accent-shadow)}
+.hold{position:relative;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}.hold .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--fill);opacity:.35}.hold.on .fill{width:100%;transition:width .7s linear}
+.btn2{display:flex;align-items:center;justify-content:center;width:100%;height:52px;border-radius:26px;border:2px solid var(--fg);background:transparent;color:var(--fg);font:600 16px var(--font-text);cursor:pointer}
+.link{background:none;border:0;color:var(--accent-text,var(--accent));font:600 15px var(--font-text);padding:10px;cursor:pointer}
+.row{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border-radius:16px;background:var(--panel);border:1px solid var(--line);color:var(--fg);text-align:left;font:inherit}
+button.row{cursor:pointer}
+.row .col{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.row b{font-size:15px}.row small{font-size:13px;color:var(--muted)}
+.dot{width:10px;height:10px;border-radius:50%;background:#666;flex-shrink:0}.dot.ok{background:var(--ok)}
+.radio{width:24px;height:24px;border-radius:50%;border:2px solid #555;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.row.sel{border:2px solid var(--accent)}.row.sel .radio{border-color:var(--accent)}.row.sel .radio::after{content:"";width:12px;height:12px;border-radius:50%;background:var(--accent)}
+.ring{width:260px;height:260px;border-radius:50%;border:var(--ring-border,4px dotted var(--accent));background:var(--ring-bg,transparent);display:flex;align-items:flex-end;justify-content:center;overflow:hidden;margin-top:12px}
+.ring img{width:var(--ring-img,218px);display:block;margin-bottom:-2px}
+.spacer{flex:1}
+.stack{display:flex;flex-direction:column;gap:10px;width:100%}
+.note{width:100%;padding:16px;border-radius:16px;background:var(--note-bg);border:1px solid var(--note-line);font-size:14px;line-height:1.45;color:var(--note-fg)}
+.err{width:100%;padding:14px 16px;border-radius:16px;background:var(--err-bg);border:1px solid var(--err-line);font-size:14px;line-height:1.45;color:var(--err-fg);display:none}
+.top{display:flex;align-items:center;justify-content:space-between;width:100%}
+.frame{position:relative;width:280px;height:280px;border-radius:28px;overflow:hidden;background:var(--video)}
+.frame video{width:100%;height:100%;object-fit:cover;display:block}
+.frame i{position:absolute;width:44px;height:44px;border:6px solid var(--accent)}
+.frame .a{left:0;top:0;border-right:0;border-bottom:0;border-top-left-radius:28px}.frame .b{right:0;top:0;border-left:0;border-bottom:0;border-top-right-radius:28px}
+.frame .c{left:0;bottom:0;border-right:0;border-top:0;border-bottom-left-radius:28px}.frame .d{right:0;bottom:0;border-left:0;border-top:0;border-bottom-right-radius:28px}
+.scan{position:absolute;left:24px;right:24px;top:138px;height:3px;border-radius:2px;background:var(--scanline);box-shadow:0 0 12px var(--scanline);animation:scan 1.6s ease-in-out infinite alternate}
+@keyframes scan{from{transform:translateY(-110px)}to{transform:translateY(110px)}}
+.chip{display:flex;align-items:center;gap:10px;padding:10px 16px;border-radius:22px;background:var(--panel);border:1px solid var(--line);font-size:14px}
+.eq{display:flex;align-items:center;gap:8px;height:160px}
+.eq span{width:14px;border-radius:7px;transform-origin:center;animation:eq .7s ease-in-out infinite alternate}
+.paused .eq span{animation-play-state:paused}
+@keyframes eq{from{transform:scaleY(.35)}to{transform:scaleY(1)}}
+.ctrls{display:flex;align-items:center;gap:22px}
+.round{width:60px;height:60px;border-radius:50%;border:2px solid var(--fg);background:transparent;color:var(--fg);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.play{width:88px;height:88px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-fg);box-shadow:0 5px 0 var(--accent-shadow);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.time{width:60px;font-size:16px;font-weight:700;color:var(--soft);text-align:center;font-variant-numeric:tabular-nums}
+.peek{width:120px;flex-shrink:0;align-self:flex-end;margin:auto -6px calc(-28px - env(safe-area-inset-bottom)) 0;pointer-events:none}
+@media (max-height:700px){.peek{display:none}}
+.card{position:relative;width:300px;height:300px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:26px 22px 30px;text-align:center;box-shadow:var(--card-shadow,0 10px 0 #000)}
+.card .ic{position:absolute;left:16px;top:16px;width:40px;height:40px}.card .ic svg{width:100%;height:100%;display:block}.card .frm{position:absolute;inset:12px;border:1px solid currentColor;opacity:.45;display:none;border-radius:10px}.card .wmk{position:absolute;inset:0;background:currentColor;opacity:var(--wmk-op,.16);pointer-events:none;-webkit-mask:var(--wmk) var(--wmk-pos,center 36px)/var(--wmk-size,94% auto) no-repeat;mask:var(--wmk) var(--wmk-pos,center 36px)/var(--wmk-size,94% auto) no-repeat}.card .wmk[hidden]{display:none}.card>p{position:relative}
+.card .ar{margin:0;padding:0 40px;font-weight:var(--ar-weight,700);font-size:22px;line-height:1.2;letter-spacing:var(--ar-ls,0);text-transform:var(--ar-case,none)}
+.card .yr{margin:0;font-family:var(--font-year);font-weight:var(--yr-weight,400);font-size:96px;line-height:1;font-variant-numeric:lining-nums}
+.card .ti{margin:0;font-family:var(--font-title,inherit);font-style:italic;font-weight:400;font-size:21px;line-height:1.2}
+input.f{width:100%;height:52px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--fg);font:500 15px var(--font-text);padding:0 14px}
+code{background:var(--code);padding:2px 6px;border-radius:6px;font-size:13px;word-break:break-all}
+@media (prefers-reduced-motion: reduce){.scan,.eq span{animation:none}}
+
+/* Zusatz-CSS des Spiels */
+</style>
+<script>document.write('<style>'+(THEME.css||'')+'</style>');</script>
+</head>
+<body>
+<svg id="deco" aria-hidden="true"></svg>
+
+<!-- Einrichtung -->
+<section class="screen" id="s-setup">
+  <p class="wm" style="font-size:48px" data-wm></p>
+  <h1>Einrichtung</h1>
+  <p class="t left">Einmalig: Trage die Client-ID deiner Spotify-App ein. Du findest sie im Spotify Developer Dashboard unter deiner App.</p>
+  <input class="f" id="cid" placeholder="Client-ID" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <p class="t left">Im Dashboard muss diese Adresse als Redirect URI eingetragen sein:<br><code id="redir"></code></p>
+  <div class="spacer"></div>
+  <button class="btn" id="b-savecid">Speichern</button>
+  <button class="link" id="b-demo1">Ohne Spotify ausprobieren (Demo)</button>
+</section>
+
+<!-- Start -->
+<section class="screen" id="s-start">
+  <p class="wm" style="font-size:56px" data-wm></p>
+  <p class="tag" data-txt="tagline"></p>
+  <div class="ring"><img data-mascot alt=""></div>
+  <div class="spacer"></div>
+  <div class="err" id="err-start"></div>
+  <div class="stack">
+    <button class="row" id="b-login"><span class="dot" id="dot"></span><span class="col"><b id="acc1">Mit Spotify verbinden</b><small id="acc2">Spotify Premium nötig</small></span></button>
+    <button class="row" id="b-dev"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><circle cx="12" cy="14" r="3.5"/><circle cx="12" cy="6.5" r="1"/></svg><span class="col"><small>Abspielen auf</small><b id="devname">Gerät wählen</b></span><span style="font-size:14px;font-weight:700;color:var(--accent-text,var(--accent))">Ändern</span></button>
+  </div>
+  <button class="btn" id="b-scan1"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 12h10"/></svg>Karte scannen</button>
+  <button class="link" id="b-settings" style="color:var(--muted);font-size:13px"><span data-txt="footer"></span> · Einstellungen</button>
+</section>
+
+<!-- Gerät -->
+<section class="screen" id="s-dev">
+  <div class="top"><button class="link" data-go="start" style="padding-left:0">Zurück</button><button class="link" id="b-reload">Aktualisieren</button></div>
+  <h1>Wo soll die Musik laufen?</h1>
+  <p class="t left">Am besten auf einer Box oder dem Fernseher. Läuft Spotify auf diesem Handy, zeigt der Sperrbildschirm den Titel an.</p>
+  <div class="stack" id="devlist"></div>
+  <div class="spacer"></div>
+  <div class="note">Nicht in der Liste? Öffne Spotify einmal auf dem Gerät und spiel kurz etwas ab, dann tippe auf Aktualisieren.</div>
+</section>
+
+<!-- Scanner -->
+<section class="screen" id="s-scan">
+  <div class="top"><button class="link" id="b-cancel" style="padding-left:0">Abbrechen</button><p class="wm" style="font-size:26px" data-wm></p><span style="width:70px"></span></div>
+  <p style="margin:30px 0 0;font-size:20px;font-weight:700;text-align:center;line-height:1.3">Halte den QR-Code<br>in den Rahmen</p>
+  <div class="frame"><video id="video" playsinline muted></video><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i><span class="scan"></span></div>
+  <div class="err" id="err-scan"></div>
+  <p class="t" style="color:var(--muted);font-size:14px">Titel und Interpret bleiben geheim.<br>Die Musik startet sofort.</p>
+  <div class="spacer"></div>
+  <div class="chip"><span id="devname2">Kein Gerät</span></div>
+</section>
+
+<!-- Spielt -->
+<section class="screen" id="s-play">
+  <p class="wm" style="font-size:30px" data-wm></p>
+  <p class="big" style="margin-top:24px" id="ptitle">Song läuft …</p>
+  <p class="t" data-txt="question"></p>
+  <div class="eq" id="eq"></div>
+  <div class="err" id="err-play"></div>
+  <div class="ctrls">
+    <button class="round" id="b-restart" aria-label="Von vorn"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 3v6h6"/></svg></button>
+    <button class="play" id="b-pp" aria-label="Pause"><svg id="ic-pause" width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4.5" height="16" rx="1.5"/><rect x="13.5" y="4" width="4.5" height="16" rx="1.5"/></svg><svg id="ic-play" width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="display:none"><path d="M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.8l-12-7.5A1 1 0 0 0 7 4.5z"/></svg></button>
+    <span class="time" id="time">0:00</span>
+  </div>
+  <button class="btn2 hold" id="b-reveal"><span class="fill"></span><span style="position:relative">Zum Auflösen gedrückt halten</span></button>
+  <a class="btn2" id="b-open" target="_blank" rel="noopener" style="display:none;text-decoration:none">Notfalls in Spotify öffnen</a>
+  <button class="link" id="b-next1">Nächste Karte scannen</button>
+  <img class="peek" data-mascot data-peek alt="">
+</section>
+
+<!-- Aufgelöst -->
+<section class="screen" id="s-reveal">
+  <p class="wm" style="font-size:30px" data-wm></p>
+  <p class="big" style="font-size:34px;margin-top:16px" data-txt="revealHead"></p>
+  <div class="card" id="card">
+    <span class="wmk" id="r-wmk" hidden></span><span class="frm" id="r-frm"></span><span class="ic" id="r-ic" aria-hidden="true"></span>
+    <p class="ar" id="r-ar"></p><p class="yr" id="r-yr"></p><p class="ti" id="r-ti"></p>
+  </div>
+  <p class="t" style="font-size:14px;color:var(--muted)">Dasselbe steht auf der Rückseite der Karte.</p>
+  <div class="spacer"></div>
+  <button class="btn" id="b-next2">Nächste Karte scannen</button>
+  <button class="link" id="b-back">Song weiterhören</button>
+</section>
+
+<script src="jsQR.js"></script>
+<script src="cards.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
