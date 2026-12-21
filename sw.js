@@ -1,5 +1,5 @@
 // Offline-Cache für die App-Dateien. Spotify-Aufrufe gehen immer ins Netz. Wird von neues_spiel.py erzeugt.
-const CACHE = 'hgg-202612202325';
+const CACHE = 'hgg-202612211200';
 const FILES = ["./", "app.js", "cards.js", "icon-192.png", "icon-512.png", "index.html", "jsQR.js", "manifest.webmanifest", "skizze.png", "skizze_maske.png", "theme.js"];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))); self.clients.claim(); });

@@ -42,7 +42,7 @@ Wichtig auf dem iPhone: erst auf den Startbildschirm legen, dann einrichten. Die
 
 "Karte scannen", QR-Code in den Rahmen halten, die Musik startet auf dem gewählten Gerät. Den Knopf "Zum Auflösen gedrückt halten" kurz festhalten, dann erscheint die Lösung wie auf der Kartenrückseite. Ein kurzer Tipp reicht absichtlich nicht, damit niemand aus Versehen spoilert. Verweigert Spotify einen Song, erscheint "Notfalls in Spotify öffnen"; dann sieht man allerdings den Titel. Beim nächsten Scan pausiert der alte Song automatisch.
 
-Tipp: Musik auf einer Box oder dem Fernseher abspielen. Läuft Spotify auf demselben Handy, zeigen Sperrbildschirm und Mitteilungen den Titel.
+Musik auf dem Scan-Handy: bei "Abspielen auf" den ersten Eintrag "Dieses Handy" wählen. Die Musik kommt dann direkt aus der App, über den Web-Player von Spotify. Zeigt die App nach dem Scan "Tippe auf Play", einmal auf den runden Knopf tippen. Die Spotify-App auf demselben Handy besser nicht nehmen, sie zeigt den Titel an.
 
 Ohne Spotify ausprobieren: auf der Einrichtungsseite "Ohne Spotify ausprobieren (Demo)". Im Demo-Modus simuliert ein Tipp auf den Kamerarahmen einen Scan.
 

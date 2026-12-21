@@ -4,7 +4,7 @@
    Spotify-Login per Authorization Code mit PKCE (kein Client Secret nötig). */
 'use strict';
 
-const SCOPES = 'user-read-playback-state user-modify-playback-state user-read-private';
+const SCOPES = 'user-read-playback-state user-modify-playback-state user-read-private user-read-email streaming';
 const REDIRECT = location.origin + location.pathname;
 const LS = {
   get: (k, d = null) => { try { const v = localStorage.getItem(THEME.id + '.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -105,7 +105,7 @@ async function tokenRequest(params) {
     e.status = r.status; e.code = j.error; throw e;
   }
   const old = LS.get('tok', {}) || {};
-  LS.set('tok', { access: j.access_token, refresh: j.refresh_token || old.refresh, exp: Date.now() + (j.expires_in - 60) * 1000 });
+  LS.set('tok', { access: j.access_token, refresh: j.refresh_token || old.refresh, scope: j.scope || old.scope, exp: Date.now() + (j.expires_in - 60) * 1000 });
 }
 async function handleRedirect() {
   const q = new URLSearchParams(location.search);
@@ -141,6 +141,60 @@ async function api(path, opts = {}) {
   return j;
 }
 
+/* ---------- Musik direkt auf diesem Gerät (Spotify Web Playback SDK) ---------- */
+const LOCAL = 'local', LOCAL_NAME = /iPhone|iPad|Android/i.test(navigator.userAgent) ? 'Dieses Handy' : 'Dieses Gerät';
+let player = null, playerId = null, playerReady = null, playerErr = '', starting = false;   // starting: Ton ist angefordert, läuft aber noch nicht. playerReady: laufender Aufbau, wird von allen Aufrufen geteilt
+const isLocal = () => (LS.get('dev') || {}).id === LOCAL;
+const canStream = () => /\bstreaming\b/.test((LS.get('tok') || {}).scope || '');
+const RELOGIN = 'Für Musik auf diesem Gerät bitte einmal neu mit Spotify verbinden.';
+
+function loadPlayer() {
+  if (playerReady) return playerReady;
+  playerErr = '';
+  const p = new Promise((resolve, reject) => {
+    const fail = (msg) => { playerErr = msg; reject(new Error(msg)); };
+    const wait = setTimeout(() => fail('Der Spotify-Player startet nicht. Bitte noch einmal versuchen oder eine Box wählen.'), 15000);
+    const build = () => {
+      player = new Spotify.Player({ name: document.title, volume: 1, enableMediaSession: false,   // sonst stünde der Titel im Sperrbildschirm
+        getOAuthToken: (cb) => { token().then((t) => { if (t) cb(t); }).catch(() => {}); } });
+      player.addListener('ready', ({ device_id }) => { clearTimeout(wait); playerId = device_id; resolve(device_id); });
+      player.addListener('not_ready', () => { playerId = null; });
+      player.addListener('initialization_error', () => { clearTimeout(wait); fail('Dieser Browser kann die Musik nicht selbst abspielen. Bitte eine Box wählen.'); });
+      player.addListener('authentication_error', () => { clearTimeout(wait); fail(RELOGIN); });
+      player.addListener('account_error', () => { clearTimeout(wait); fail('Dafür ist Spotify Premium nötig.'); });
+      player.addListener('playback_error', () => { if (isLocal() && current) needTap(); });
+      player.addListener('autoplay_failed', () => { if (isLocal() && current) needTap(); });
+      player.addListener('player_state_changed', () => { if (isLocal() && $('s-play').classList.contains('on')) sync(); });
+      player.connect();
+    };
+    if (window.Spotify) return build();
+    window.onSpotifyWebPlaybackSDKReady = build;
+    const s = document.createElement('script'); s.src = 'https://sdk.scdn.co/spotify-player.js';
+    s.onerror = () => { s.remove(); clearTimeout(wait); fail('Keine Internetverbindung.'); };
+    document.head.append(s);
+  });
+  playerReady = p;
+  p.catch(() => { if (playerReady === p) playerReady = null; if (player) { player.disconnect(); player = null; } playerId = null; });
+  return p;
+}
+// Handys erlauben Ton nur nach einem Tipp, deshalb direkt im Tipp aufrufen
+function unlockAudio() { if (isLocal() && player) { try { const a = player.activateElement(); if (a && a.catch) a.catch(() => {}); } catch (e) {} } }
+async function deviceId() { return isLocal() ? playerId || await loadPlayer() : (LS.get('dev') || {}).id; }
+async function localState() {
+  const s = player && await player.getCurrentState(); if (!s) return null;
+  return { is_playing: !s.paused, progress_ms: s.position, item: s.track_window && s.track_window.current_track };
+}
+function needTap() { starting = false; setPlaying(false); $('ptitle').textContent = 'Tippe auf Play'; }
+async function checkStarted(run) {   // startet das Handy den Ton nicht von allein, um einen Tipp bitten
+  starting = true;
+  for (let i = 0; i < 8; i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    if (run !== playRun || !playing) return;
+    const s = await localState(); if (s && s.is_playing) { starting = false; return; }
+  }
+  if (run === playRun && playing) needTap();
+}
+
 /* ---------- Konto und Geräte ---------- */
 async function refreshStart() {
   err('err-start', $('err-start').textContent);
@@ -157,20 +211,29 @@ async function refreshStart() {
 }
 async function loadDevices() {
   const list = $('devlist'); list.innerHTML = '<p class="t left">Suche Geräte …</p>';
-  let devs = [];
+  const local = demo ? [] : [{ id: LOCAL, name: LOCAL_NAME, type: LOCAL }]; let devs = [], fail = '';
   try { devs = demo ? [{ id: 'demo', name: 'Demo-Box', type: 'Speaker' }] : (await api('/me/player/devices')).devices; }
-  catch (e) { list.innerHTML = ''; const p = document.createElement('div'); p.className = 'err'; p.style.display = 'block'; p.textContent = e.message; list.append(p); return; }
+  catch (e) { fail = e.message; }
+  devs = devs.filter((d) => d.id && !d.is_restricted && d.id !== playerId);   // nur, was dieses Spotify-Konto steuern darf
   const sel = (LS.get('dev') || {}).id; list.innerHTML = '';
-  if (!devs.length) list.innerHTML = '<p class="t left">Kein Gerät gefunden.</p>';
-  const label = { Smartphone: 'Handy', Computer: 'Computer', Speaker: 'Lautsprecher', TV: 'Fernseher', CastVideo: 'Chromecast', CastAudio: 'Cast-Lautsprecher', AVR: 'Receiver' };
-  devs.forEach((d) => {
+  const label = { Smartphone: 'Handy', Computer: 'Computer', Speaker: 'Lautsprecher', TV: 'Fernseher', CastVideo: 'Chromecast', CastAudio: 'Cast-Lautsprecher', AVR: 'Receiver', [LOCAL]: 'Direkt in dieser App, auch über verbundene Bluetooth-Boxen' };
+  const head = (t) => { const p = document.createElement('p'); p.className = 'grp'; p.textContent = t; list.append(p); };
+  local.concat(devs).forEach((d, i) => {
+    if (d.id === LOCAL) head(LOCAL_NAME === 'Dieses Handy' ? 'Auf diesem Handy' : 'Auf diesem Gerät');
+    else if (i === local.length) head('Über dein Spotify-Konto');
     const b = document.createElement('button'); b.className = 'row' + (d.id === sel ? ' sel' : '');
-    const warn = d.type === 'Smartphone' ? 'Titel kann im Sperrbildschirm erscheinen' : (label[d.type] || d.type);
+    const warn = d.type === 'Smartphone' ? 'Spotify-App, Titel kann im Sperrbildschirm erscheinen' : (label[d.type] || d.type);
     b.innerHTML = `<span class="col"><b></b><small></small></span><span class="radio"></span>`;
     b.querySelector('b').textContent = d.name; b.querySelector('small').textContent = warn;
-    b.onclick = () => { LS.set('dev', { id: d.id, name: d.name }); refreshStart(); show('start'); };
+    b.onclick = () => {
+      LS.set('dev', { id: d.id, name: d.name }); err('err-start', d.id === LOCAL && LS.get('tok') && !canStream() ? RELOGIN : '');
+      if (d.id === LOCAL && canStream()) loadPlayer().catch((e) => { if (isLocal()) err('err-start', e.message); });
+      refreshStart(); show('start');
+    };
     list.append(b);
   });
+  if (fail) { const p = document.createElement('div'); p.className = 'err'; p.style.display = 'block'; p.textContent = fail; list.append(p); }
+  else if (!devs.length) { head('Über dein Spotify-Konto'); list.insertAdjacentHTML('beforeend', '<p class="t left">Gerade kein Gerät erreichbar. Öffne Spotify auf der Box oder dem Fernseher und tippe auf Aktualisieren.</p>'); }
 }
 
 /* ---------- Scanner ---------- */
@@ -184,6 +247,10 @@ function trackId(text) {
 async function startScan() {
   if (!demo && !LS.get('tok')) { err('err-start', 'Bitte zuerst mit Spotify verbinden.'); return; }
   if (!LS.get('dev')) { show('dev'); loadDevices(); return; }
+  if (!demo && isLocal()) {
+    if (!canStream()) { err('err-start', RELOGIN); show('start'); return; }
+    unlockAudio(); loadPlayer().catch(() => {});   // Fehler zeigt playTrack
+  }
   playRun++; show('scan'); pauseQuiet(); openCamera();
 }
 async function openCamera() {
@@ -227,17 +294,21 @@ async function playTrack(id) {
   const run = ++playRun;
   current = id; actualId = null; posMs = 0; err('err-play', ''); $('b-open').style.display = 'none'; show('play'); setPlaying(true); startTimers();
   if (demo) return;
-  const dev = LS.get('dev'), body = JSON.stringify({ uris: ['spotify:track:' + id], position_ms: 0 });
+  let dev = ''; const local = isLocal(), body = JSON.stringify({ uris: ['spotify:track:' + id], position_ms: 0 });
+  starting = local;
   try {
-    await api('/me/player/play?device_id=' + encodeURIComponent(dev.id), { method: 'PUT', body });
+    dev = await deviceId(); if (run !== playRun) return;
+    await api('/me/player/play?device_id=' + encodeURIComponent(dev), { method: 'PUT', body });
+    if (local) checkStarted(run);
   } catch (e) {
     if (run !== playRun) return;
     if (e.status === 404) {
       try {
-        await api('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [dev.id], play: false }) });
+        await api('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [dev], play: false }) });
         await new Promise((r) => setTimeout(r, 900));
         if (run !== playRun) return;
-        await api('/me/player/play?device_id=' + encodeURIComponent(dev.id), { method: 'PUT', body });
+        await api('/me/player/play?device_id=' + encodeURIComponent(dev), { method: 'PUT', body });
+        if (local) checkStarted(run);
         return;
       } catch (e2) { e = e2; }
       if (run !== playRun) return;
@@ -268,8 +339,8 @@ function startTimers() {
 }
 async function sync() {
   try {
-    const run = playRun, s = await api('/me/player');
-    if (run !== playRun || !s || !s.item) return;
+    const run = playRun, s = isLocal() ? await localState() : await api('/me/player');
+    if (run !== playRun || !s || !s.item || (isLocal() && starting && !s.is_playing)) return;
     const it = s.item, linked = it.linked_from && it.linked_from.id;
     // Ersatzversion ohne Verweis: an der passenden Spielzeit erkennen
     if (it.id !== current && linked !== current && !actualId && playing && s.is_playing && Math.abs(s.progress_ms - posMs) < 5000) actualId = it.id;
@@ -279,12 +350,18 @@ async function sync() {
 async function togglePlay() {
   const dev = LS.get('dev'), want = !playing, run = playRun; setPlaying(want);
   if (demo) return;
+  if (isLocal()) {
+    if (!player) return playTrack(current);
+    if (want) { unlockAudio(); player.resume().catch(() => {}); checkStarted(run); } else { starting = false; player.pause().catch(() => {}); }
+    return;
+  }
   try { await api('/me/player/' + (want ? 'play' : 'pause') + '?device_id=' + encodeURIComponent(dev.id), { method: 'PUT' }); }
   catch (e) { if (run !== playRun) return; setPlaying(!want); err('err-play', e.message); }
 }
 async function restart() {
   const run = playRun; posMs = 0; $('time').textContent = '0:00';
   if (demo) return;
+  if (isLocal()) { if (player) { player.seek(0).catch(() => {}); if (!playing) togglePlay(); } return; }
   const dev = LS.get('dev');
   try { await api('/me/player/seek?position_ms=0&device_id=' + encodeURIComponent(dev.id), { method: 'PUT' }); if (run === playRun && !playing) await togglePlay(); }
   catch (e) { if (run === playRun) err('err-play', e.message); }
@@ -292,6 +369,7 @@ async function restart() {
 async function pauseQuiet() {
   if (!playing) return; setPlaying(false);
   if (demo) return;
+  if (isLocal()) { if (player) player.pause().catch(() => {}); return; }
   const dev = LS.get('dev'); try { await api('/me/player/pause?device_id=' + encodeURIComponent(dev.id), { method: 'PUT' }); } catch (e) {}
 }
 
@@ -357,5 +435,6 @@ function bind() {
   await handleRedirect();
   if (!LS.get('cid') && !demo) { show('setup'); return; }
   show('start'); refreshStart();
+  if (!demo && isLocal() && LS.get('tok')) { if (canStream()) loadPlayer().catch((e) => { if (isLocal()) err('err-start', e.message); }); else err('err-start', RELOGIN); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
